@@ -91,11 +91,68 @@
 3. Проверка детекции версии/рецепта для wan22 (VERSION_WAN2 vs wan2_2_*), model_catalog.
 4. Валидация на боксе (gfx1151): нумерика vs VideoX-Fun, VRAM, speed.
 
+## Разбор кода sd.cpp (второй заход, всё локализовано)
+
+### MoE per-step переключение — src/api/templates/video_wan.dgl:152-199
+- `flags.dual` (generation_video.cpp:63 — ставится если задан high_noise_diffusion_model_path)
+  → `high_base = load_dit(high_model_path)` (стр.153).
+- Оба предиктора вызываются с ОДНИМ И ТЕМ ЖЕ `{{predictor_options}}`
+  (стр.169-175), а vace_context/vace_strength добавляются в predictor_options в
+  generation_video.cpp:127 → vace_context автоматически подаётся В ОБА эксперта.
+- Переключение (стр.189-196): при `fixed_high_steps` (high_noise_steps>=0):
+  `split = min(high_noise_steps, numel(sigmas)-1)`; иначе
+  `split = min(count_nonzero(sigmas > moe_boundary), numel(sigmas)-1)`.
+  Далее `handoff = sample(start, sigmas[:split+1], predict=high_guided)` (шумные шаги),
+  `latent = sample(handoff, sigmas[split:], predict=guided)` (чистые) — эквивалент
+  Fun-условия `t >= boundary * num_train_timesteps → transformer_2`.
+
+### Детекция vace — src/api/generation.cpp:111-120
+- `wan_vace` = в GGUF-именах тензоров есть `vace_blocks.` (auto, при sd_version_is_wan).
+- → Fun-модель после конвертации автоматически получит vace-ветку, рецепт не требуется
+  для детекции. `wan_image_condition` = detected == VERSION_WAN2_2_I2V; для VACE неактивно.
+
+### Детекция версии — src/dgl/models/component_sources.cpp:18-40 + src/model_loader.cpp:447+
+- `resolve_family` → `ModelLoader::get_sd_version()`.
+- Wan-ветка (model_loader.cpp:723-734): is_wan по `model.diffusion_model.blocks.0.cross_attn.norm_k.weight`;
+  is_s2v → VERSION_WAN2_2_S2V; patch_embedding_channels (ne[3] тензора
+  `model.diffusion_model.patch_embedding.weight`) == 184320 → I2V, == 147456 → TI2V;
+  иначе → **VERSION_WAN2** ← Fun VACE попадёт сюда (patch_embedding.weight [5120,16,1,2,2],
+  ne[3]=16). Отдельного wan2_2_t2v нет — Wan2.2-T2V и VACE живут на VERSION_WAN2.
+
+### Рецепты
+- Рецепт выбирается пользователем (не автодетектом): k_builtin_recipes →
+  examples/server/recipes/*.json, validate/normalize_recipe в model_catalog.cpp.
+- wan22-vace.json нужен новый: слоты diffusion_model + high_noise_diffusion_model (оба
+  required), t5xxl required, vae/tae optional (required_any), features
+  control_frames/flow_shift/init_image/vace, disabled img2img/mask_image,
+  video_constraints frame_step 4. Дефолты по Fun-пайплайну (vxf_pipeline_wan2_2_vace_fun.py:551-569):
+  **guidance_scale 6, boundary 0.875, shift 5, vace_context_scale 1.0**; fps 16, 33 кадра,
+  steps 20, high_noise_steps -1 (как wan22-t2v). NB: Fun shift=5, а wan22-t2v.json=12 —
+  берём Fun (авторские дефолты модели).
+
+### Конвертация Fun → GGUF (src/convert.cpp)
+- Имена в Fun-safetensors БЕЗ префикса (проверено по заголовку: 'blocks.0.cross_attn.k.bias',
+  'head.head.weight', 'vace_blocks.0.after_proj.weight' — 'model.'-префикса нет ни у одного).
+- convert_with_components (convert.cpp:568): init_convert_path(loader, diffusion_model_path,
+  "model.diffusion_model.", ...) — префикс добавляется АВТОМАТИЧЕСКИ при загрузке файла.
+  Экспорт generic (collect_tensors_for_export: все тензоры из storage map, опционально
+  convert_name/wtype) — определения архитектуры не нужны.
+- Команда для low_noise:
+  `sd --mode convert --diffusion-model <low_noise.safetensors> -o wan22_vace_low.gguf [--type q8_0]`
+  (BF16 на входе поддерживается; wtype через ctx_params).
+- Для high_noise префикс `model.high_noise_diffusion_model.` НЕЛЬЗЯ задать — CLI-параметра
+  нет (в main.cpp только diffusion_model_path). Нужен маленький патч: параметр
+  --high-noise-diffusion-model для convert (prefix "model.high_noise_diffusion_model."),
+  либо временный обходной путь (конверт с "model.diffusion_model." и переименование
+  в GGUF после). Для PR — правильный путь: добавить параметр в convert_with_components
+  + main.cpp + SDContextParams.
+
 ## Открытые вопросы
 
-- flow_shift/shift для wan22-vace (Fun дефолт 5, но апстрим-рецепты wan22 используют 12;
-  официальный Wan-AI Wan2.2-VACE-14B ещё не вышел).
-- Точная команда/флаги convert.cpp для этой модели (BF16, префиксы, config из имён).
-- cfg/guidance дефолт для рецепта (Fun: 6; sd.cpp wan22: 3).
-- Нужна ли поддержка subject reference (ref_images) в DGL для wan22-vace (у wan21 есть
-  flags.first/reference_context) — вероятно уже работает через init_image/first-frame.
+- ~~flow_shift для wan22-vace.json~~ → Fun shift=5 (подтверждено кодом пайплайна).
+- ~~Точная команда/флаги convert.cpp~~ → --diffusion-model (low_noise) + патч для
+  high_noise-префикса (см. выше).
+- ~~cfg-дефолт~~ → 6 (Fun guidance_scale).
+- Subject reference (ref_images) для wan22-vace: у DGL уже есть reference_context
+  (video_wan.dgl:40-45, flags.first) — вероятно работает; проверить на боксе.
+- Скачать QuantStack GGUF как эталон имён/типов (есть доступ по ссылке от пользователя).
