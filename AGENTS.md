@@ -65,7 +65,6 @@ Current source layout includes:
   [weight residency internals](docs/development/weights.md).
 * `src/tokenizers/` - tokenizer implementations.
 * `src/conditioning/` - conditioning and prompt-related implementation.
-* `src/extensions/` - optional feature extensions.
 * top-level `src/*.cpp` and `src/*.h` files - public implementation entry
   points, model loading, conversion, versioning, and shared managers.
 
@@ -98,7 +97,7 @@ documentation.
 
 * `docs/` - documentation for supported models, build options, behavior, and
   workflows; start from `docs/README.md`.
-* `docs/dgl/` - index and run instructions for DGL examples.
+* `docs/dgl.md` and `docs/dgl/` - DGL syntax guide and run instructions for DGL examples.
 * `dgl-templates/` - runnable DGL examples grouped by model and shipped as
   built-in Web UI templates.
 * `docs/models/` - model and component usage guides, including LoRAs, adapters,
