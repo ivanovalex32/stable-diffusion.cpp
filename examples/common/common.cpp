@@ -901,6 +901,7 @@ bool SDContextParams::validate(SDMode mode) {
                                        clip_g_path.length() != 0 ||
                                        t5xxl_path.length() != 0 ||
                                        diffusion_model_path.length() != 0 ||
+                                       high_noise_diffusion_model_path.length() != 0 ||
                                        vae_path.length() != 0;
         if (!has_convert_input) {
             LOG_ERROR("error: convert mode needs at least one model input path\n");
