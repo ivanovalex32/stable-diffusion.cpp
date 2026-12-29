@@ -570,6 +570,7 @@ bool convert_with_components(const char* model_path,
                              const char* clip_g_path,
                              const char* t5xxl_path,
                              const char* diffusion_model_path,
+                             const char* high_noise_diffusion_model_path,
                              const char* vae_path,
                              const char* output_path,
                              sd_type_t output_type,
@@ -599,6 +600,7 @@ bool convert_with_components(const char* model_path,
         !init_convert_path(model_loader, clip_g_path, "text_encoders.clip_g.transformer.", loaded_any) ||
         !init_convert_path(model_loader, t5xxl_path, "text_encoders.t5xxl.transformer.", loaded_any) ||
         !init_convert_path(model_loader, diffusion_model_path, "model.diffusion_model.", loaded_any) ||
+        !init_convert_path(model_loader, high_noise_diffusion_model_path, "model.high_noise_diffusion_model.", loaded_any) ||
         !init_convert_path(model_loader, vae_path, "vae.", loaded_any)) {
         return false;
     }
@@ -628,6 +630,7 @@ bool convert(const char* input_path,
              const char* tensor_type_rules,
              bool convert_name) {
     return convert_with_components(input_path,
+                                   nullptr,
                                    nullptr,
                                    nullptr,
                                    nullptr,

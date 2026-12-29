@@ -653,6 +653,7 @@ int main(int argc, const char* argv[]) {
                                                ctx_params.clip_g_path.c_str(),
                                                ctx_params.t5xxl_path.c_str(),
                                                ctx_params.diffusion_model_path.c_str(),
+                                               ctx_params.high_noise_diffusion_model_path.c_str(),
                                                ctx_params.vae_path.c_str(),
                                                cli_params.output_path.c_str(),
                                                ctx_params.wtype,

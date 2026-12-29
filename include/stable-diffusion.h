@@ -578,6 +578,7 @@ SD_API bool convert_with_components(
     const char* clip_g_path,
     const char* t5xxl_path,
     const char* diffusion_model_path,
+    const char* high_noise_diffusion_model_path,
     const char* vae_path,
     const char* output_path,
     enum sd_type_t output_type,
